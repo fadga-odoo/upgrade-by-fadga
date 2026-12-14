@@ -1,0 +1,25 @@
+"""Where things are: the plugin's own files, the repositories the agent reads, the folders of a run."""
+
+from pathlib import Path
+
+
+PLUGIN_DIR = Path(__file__).resolve().parents[1]
+"""The plugin folder, mounted read-only in the sandbox: the agent reads the skills and runs the tools from it."""
+
+SKILLS = PLUGIN_DIR / "skills"
+"""Copies of the fix-arch-view and check-odoo-by-logs skills: the plugin does not depend on ~/.claude."""
+
+ARCH_VIEW_TOOL = PLUGIN_DIR / "tools" / "odoo_arch_view" / "odoo_arch_view.py"
+"""Copy of odoo-arch-view: computed view archs per version and why a view is disabled."""
+
+PULL_ALL = PLUGIN_DIR / "tools" / "pull_all.sh"
+"""Fast-forwards the Odoo worktrees and the upgrade repositories."""
+
+UPGRADE = Path.home() / "Dev" / "upgrade"
+UPGRADE_UTIL = Path.home() / "Dev" / "upgrade-util"
+UPGRADE_SPECIFIC = Path.home() / "Dev" / "upgrade-specific"
+UPGRADE_REPOS = [UPGRADE, UPGRADE_UTIL]
+"""Read by the skills and by odoo-arch-view (`~/Dev/upgrade/migrations` for the field renames)."""
+
+RUNS_DIRNAME = "upgrade-by-fadga"
+"""Folder name of the plugin under odev's home: `tmp/<name>` for temporary files, `<name>/runs` for reports."""
