@@ -4,11 +4,11 @@ description:
     "Fix Odoo views (Studio customizations or other inheriting views, form/list/kanban/search/QWeb) that the upgrade
     disables, WITHOUT any database: read the out folder of odoo-arch-view (given by the task: <id>.txt
     summary, <id>.xml own arch, <id>_x<version>.xml / <id>_y<version>.xml computed archs per version of a gradual
-    upgrade) and write the fixes, version by version, in the given upgrade-specific folder
-    (scripts/<M-id>/web_studio/<version>/pre--migrate.py) in fadga's coding style. Use when the user points at the
+    upgrade) and write the fixes, version by version, in the copy of the contract's scripts next to it
+    (scripts/web_studio/<version>/pre--migrate.py) in fadga's coding style. Use when the user points at the
     out folder / odoo-arch-view output and a target folder, asks to fix the views 'from the out folder' or 'without the
     database', or invokes fix-arch-view."
-argument-hint: "<target folder, e.g. ~/Dev/upgrade-specific/scripts/M23020670109691/web_studio> [out folder]"
+argument-hint: "<out folder of the database: <out>/<db>, holding views/ and scripts/>"
 ---
 
 # fix-arch-view: fix disabled views from the odoo-arch-view out folder, no database
@@ -16,10 +16,17 @@ argument-hint: "<target folder, e.g. ~/Dev/upgrade-specific/scripts/M23020670109
 `$PLUGIN` is the folder of the upgrade-by-fadga plugin, `$K` = `$PLUGIN/skills/fix-arch-view` (both given by the task).
 `<scratch folder>` is any temporary folder of yours (e.g. under `/tmp`), never the target folder.
 
-odoo-arch-view was run as `odoo-arch-view <db> <ids> --target <Z> --out <out folder>` (the task gives both folders:
-the out folder and the **target
-folder**) (an M-id folder of `~/Dev/upgrade-specific/scripts`, usually its `web_studio/`). Fix every view of the out
-folder, in the script of the version where it fails, so that it works in every version up to the target.
+odoo-arch-view was run as `odoo-arch-view <db> <ids> --target <Z> --out <out> --contract <M-id>`, which writes
+`<out>/<db>/views/` (the **out folder** described below) and `<out>/<db>/scripts/`, a copy of the contract's folder
+of upgrade-specific (empty when the contract has no script yet). **`scripts/` is the contract folder** for this
+skill: read its existing scripts there and write the fixes there (`scripts/web_studio/<version>/pre--migrate.py`,
+or `scripts/<module>/<version>/` for a fix that must run in another module); the plugin copies them back. Fix every
+view of the out folder, in the script of the version where it fails, so that it works in every version up to the
+target.
+
+**Never read upgrade-specific** (`~/Dev/upgrade-specific`): it is other customers' code, and it is not in the
+sandbox. The contract's own scripts are all in `scripts/`; the only other scripts you may read are the shared
+contract's (`M8888-yyyy`, when the task mounts it), as a reference, never copying their database-specific content.
 
 **Never touch a database.** No `psql`, no `odoo-arch-view` / `fetch_x.py` / `odev shell` run on the customer's DB, not
 even read-only, not to "check one thing". Everything comes from the out folder and the source code:
@@ -50,10 +57,10 @@ folder never shows whether its 18.0 fix survives 19.0. That is your job (step 4)
 They reuse odoo-arch-view's `fetch_y.py` (`$PLUGIN/tools/odoo_arch_view`) and the Y virtualenvs (`~/odev/virtualenvs/<Y>`).
 
 ```bash
-K=$PLUGIN/skills/fix-arch-view; O=<out folder given by the task>; W=<scratch folder>/<M-id>
+K=$PLUGIN/skills/fix-arch-view; O=<out>/<db>/views; M=<out>/<db>/scripts; W=<scratch folder>/<M-id>
 # the scripts of the contract, in version order, on the folder's archs (fake util: edit_view / remove_view; SQL printed)
-python3 -I $K/run_script.py $O $W/after18 <M>/web_studio/18.0.1.0/pre--migrate.py
-python3 -I $K/run_script.py $O $W/after19 <M>/web_studio/18.0.1.0/pre--migrate.py <M>/web_studio/19.0.1.0/pre--migrate.py
+python3 -I $K/run_script.py $O $W/after18 $M/web_studio/18.0.1.0/pre--migrate.py
+python3 -I $K/run_script.py $O $W/after19 $M/web_studio/18.0.1.0/pre--migrate.py $M/web_studio/19.0.1.0/pre--migrate.py
 # apply a view on a parent, spec by spec, with the node each spec hits (the upgrade's tree -> list rewrite included)
 ~/odev/virtualenvs/18.0/bin/python -I $K/apply_view.py 17.0 18.0 $W/after18/<id>.xml $O/<id>_y18.xml --out $W/<id>_r18.xml
 # a version the folder does not cover: build the parent from the source, modules inferred from a folder arch
@@ -85,11 +92,11 @@ python3 -I $K/upgrade_changes.py 17.0 19.0 $O/<id>.xml --models stock.move
 
 ## Workflow
 
-0. **Read everything first.** Every `<id>.txt`; the target folder: which version scripts exist, which views they
+0. **Read everything first.** Every `<id>.txt`; the contract folder (`scripts/`): which version scripts exist, which views they
    already touch (extend a block of the same view; never edit a script of an earlier version folder that already ran
    on this database, e.g. a `17.0.1.0` script of a 17.0 DB: its changes are in today's arch). Steps of the gradual
    upgrade: `X -> X+1 -> ... -> Z` (Z = highest version in the folder's file names, or the user's). The folder's highest version is not the real target: a view fixed in Y has no `_y<Y+1>` file even when the database goes further (M23081895398755: folder up to 18.0, the upgrade went to 19.0, `fadga_..._19.0`). So always check the next majors up to the current stable (step 4) and write their scripts: a `<Y+1>.0.1.0` script only runs when the upgrade reaches Y+1. A view goes in the
-   script of the step where it fails: `<target>/<step>.0.1.0/pre--migrate.py` (create it if missing).
+   script of the step where it fails: `scripts/web_studio/<step>.0.1.0/pre--migrate.py` (create it if missing).
 
 1. **Know what the customer sees today**: `<id>_x<X>.xml`. Read the `## views on the same root` section first.
    Then compare `_x<X>` with the X source of the standard views (`~/odev/worktrees/<X>`) to understand each spec:
@@ -174,6 +181,12 @@ python3 -I $K/upgrade_changes.py 17.0 19.0 $O/<id>.xml --models stock.move
      same folder) updating **both** `related` and `related_field_id`. Check where the data went (base saas~18.2.1.3
      copies `mobile` into `phone`, so `partner_id.phone` keeps the same numbers). Real case M23020670109691
      (`repair.order.x_studio_celular`, views 2302 and 4275).
+   - **No BROKEN RELATED line does not clear a related field.** When a field is removed and another renamed to its
+     name in the same script (`product/saas~17.3.1.2`: `remove_field(product.template, "type")` then
+     `rename_field("detailed_type", "type")`), the path still resolves in Y, so the tool stays silent, but the
+     cascade deleted the custom field. Any view using a custom related field (filter `group_by` too) whose X path
+     goes through such a field: repoint it to the surviving field in `<module>/<folder>/pre--migrate.py` (2655 of a 17.0 test database,
+     `x_studio_product_type` on purchase.order.line).
    - `RELATED TYPE`: fix the field (`ttype` + `util.alter_column_type`), not the view; m2o → m2m target: stored
      computed many2one on the first record (see odoo-fix-view).
    - module load order matters for anything not in an arch: modules load by (depth, name); a `web_studio` pre runs
@@ -218,7 +231,7 @@ python3 -I $K/upgrade_changes.py 17.0 19.0 $O/<id>.xml --models stock.move
 
 ## Code-typing style (follow exactly)
 
-Same as odoo-fix-view (fadga's scripts in `~/Dev/upgrade-specific`, `git log --author=fadga`):
+fadga's style, as below and in `$K/style.md` (complete: there is nothing else to read for it):
 
 - Imports: `from odoo.upgrade import util` (plus `from lxml import etree` / `from pathlib import Path` only when used),
   stdlib, third-party, odoo, separated by a blank line. A script with raw SQL only needs no import.
@@ -274,7 +287,7 @@ Same as odoo-fix-view (fadga's scripts in `~/Dev/upgrade-specific`, `git log --a
   ```
 - Full arch replacement (`studio_arch/<model>_<type>.xml` + `UPDATE ir_ui_view SET arch_db=...`), several views
   removed with `for studio_view_id in [...]: util.remove_view(cr, studio_view_id)`, `M8888-yyyy` dispatch by uuid: as in
-  `$K/style.md` and `$K/examples.md`.
+  `$K/style.md`.
 
 ## Worked examples (all from the out folder only)
 
@@ -318,3 +331,23 @@ Same as odoo-fix-view (fadga's scripts in `~/Dev/upgrade-specific`, `git log --a
   `t-options-fields="['address', 'name', 'mobile']"` (QWeb `t-options-<key>`) prints nothing in 19.0 (`mobile`
   removed saas~18.2, copied to `phone` only where empty), no crash; switching to `'phone'` would show a different
   number for partners with both: left as the customer's choice.
+- **A 17.0 test database** (17.0 → 18.0, look-ahead to 20.0, `views/` + `scripts/` layout): 2224 sale order (213 index specs, 54 failing in
+  20.0) and 2236 purchase order (123/145 failing in 18.0) rebuilt as named-anchor `studio_arch` valid 18 → 20 (header
+  and footer rows copied node for node from `_x17`; title → empty `<t t-set="layout_document_title"/>`). **20.0
+  QWeb: `/t[1]/t[1]/div[1]` no longer reaches the page** (the first `<t>` under `t-call` is now `<t t-set="o">`, the
+  t-call moved inside), while `/t/t/div` still does: rewrite the prefix in the first script (2253, 14 specs). Read the
+  whole `apply_view.py` output, never `tail -n` it: a cut list hid 10 of 14 failures. 20.0 `percent_price` removed
+  (product saas~19.5, percentage/formula → `discount`): a frozen 17.0 rule form inside `item_ids` dropped in 20.0;
+  user `mobile` t-field → `phone` in 19.0 (crash otherwise). 2540 payslip: `_x17` identical to the standard → removed.
+  2278 check stub: body moved to `ckus_stub_body` in 18.0 → new studio view on it in the module's `post-`.
+  20.0 `web_studio` has no manifest version → folder `20.0.1.0`.
+- **M260904321520111** (17.0 → 18.0, checked up to 19.0): 3949 is the **full copy itself disabled**. In 18.0 two
+  *primary* views built on the root (`account.report_invoice_document_preview`,
+  `account_edi_ubl_cii.report_invoice_document`) xpath into the copy and miss `//t[@t-set='layout_document_title']`
+  and `//p[@name='payment_communication']//t[@t-if='o.partner_bank_id']`. The bank line was added to 17.0 in
+  2024-04 (`2f7aa9e40360`), after the copy was made, so it is drift and not something the customer removed. Fix:
+  **empty anchors** (`<t t-set="layout_document_title"/>` before the copy's own `<h2>`, `<t t-if="o.partner_bank_id"/>`
+  at the end of the `p`), so the print looks the same, plus `currency` before `account.document_tax_totals`. Root
+  reset (noupdate). Same primary-view xpaths in 19.0, so no 19.0 script. 4745/4746 product kanbans: one index expr
+  each, rewritten to `//field[@name='lst_price']` and `//div[field[@name='name']]` (put the 270px image *below*
+  the name row, not inside the flex `h5`). `sim_parent.py` inferred no module for 4745: use `--modules stock`.

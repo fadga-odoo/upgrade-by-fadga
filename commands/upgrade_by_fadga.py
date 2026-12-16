@@ -24,9 +24,11 @@ class UpgradeByFadgaCommand(AICommand):
 
     Asks for the mode with a menu (arrow keys, Enter), then for its inputs.
 
-    Fix disabled views: a database dump, view ids, a target version and a folder of upgrade-specific. The dump is
-    restored, odoo-arch-view writes the view archs of every version up to the target in a temporary folder, the
-    database is deleted, then the agent writes the fixes in the folder with the fix-arch-view method.
+    Fix disabled views: a database dump, view ids, a target version and a contract number. The dump is restored,
+    odoo-arch-view writes the view archs of every version up to the target and a copy of the contract's
+    upgrade-specific scripts in a temporary folder, the database is deleted, then the agent writes the fixes in that
+    copy with the fix-arch-view method, and the plugin copies them back to the contract folder. The agent never sees
+    upgrade-specific (customers' code), only the shared M8888-yyyy folder, read-only.
 
     Check upgrade errors: the logs of an upgrade request, from a URL or a file. They are loaded and digested first,
     then the agent analyses each error with the check-odoo-by-logs method, on test databases of its own.

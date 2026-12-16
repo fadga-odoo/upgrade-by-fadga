@@ -17,9 +17,18 @@ PULL_ALL = PLUGIN_DIR / "tools" / "pull_all.sh"
 
 UPGRADE = Path.home() / "Dev" / "upgrade"
 UPGRADE_UTIL = Path.home() / "Dev" / "upgrade-util"
-UPGRADE_SPECIFIC = Path.home() / "Dev" / "upgrade-specific"
 UPGRADE_REPOS = [UPGRADE, UPGRADE_UTIL]
 """Read by the skills and by odoo-arch-view (`~/Dev/upgrade/migrations` for the field renames)."""
+
+UPGRADE_SPECIFIC_SCRIPTS = Path.home() / "Dev" / "upgrade-specific" / "scripts"
+"""Customer code: never mounted in the sandbox. Only the plugin touches it, on the host: odoo-arch-view copies the
+contract's folder into the out folder, and the fix views flow copies the agent's fixes back."""
+
+SHARED_CONTRACT = "M8888-yyyy"
+"""The shared contract folder: one script for many databases, each fix dispatched by database uuid."""
+
+SHARED_SCRIPTS = UPGRADE_SPECIFIC_SCRIPTS / SHARED_CONTRACT
+"""The only part of upgrade-specific the agent may read (read-only), as a reference."""
 
 RUNS_DIRNAME = "upgrade-by-fadga"
 """Folder name of the plugin under odev's home: `tmp/<name>` for temporary files, `<name>/runs` for reports."""

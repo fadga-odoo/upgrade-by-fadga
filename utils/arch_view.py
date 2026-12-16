@@ -22,6 +22,10 @@ class ArchViewError(RuntimeError):
 @dataclass
 class ArchViewResult:
     exit_code: int
+    views_dir: Path
+    """`<out>/<database>/views`: the view files (`<id>.txt`, `<id>.xml`, `<id>_x<v>.xml`, `<id>_y<v>.xml`)."""
+    scripts_dir: Path
+    """`<out>/<database>/scripts`: the copy of the contract's upgrade-specific scripts (empty when it has none)."""
     summary: str
     """odoo-arch-view's stdout: one `### [id] ...` summary per view and step, then the gradual-upgrade block."""
     statuses: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
@@ -39,9 +43,11 @@ class ArchViewResult:
         return sorted(self.headers, key=int)
 
 
-def run_arch_view(database: str, views: list[str], target: str, out_dir: Path) -> ArchViewResult:
-    """Run `odoo-arch-view <database> <views> --target <target> --out <out_dir>`.
+def run_arch_view(database: str, views: list[str], target: str, contract: str, out_dir: Path) -> ArchViewResult:
+    """Run `odoo-arch-view <database> <views> --target <target> --out <out_dir> --contract <contract>`.
 
+    It writes `<out_dir>/<database>/views` (the view files) and `<out_dir>/<database>/scripts` (a copy of the
+    contract's upgrade-specific folder, empty when the contract has none): the agent needs nothing else.
     Its progress (stderr) goes straight to the terminal; its summaries (stdout) are captured and returned.
     It runs with odev's own Python, which has psycopg2 and lxml; it re-runs parts of itself with the
     virtualenv of each version it simulates (`~/odev/virtualenvs/<version>`).
@@ -50,7 +56,10 @@ def run_arch_view(database: str, views: list[str], target: str, out_dir: Path) -
         raise ArchViewError(f"odoo-arch-view is missing from the plugin: {ARCH_VIEW_TOOL}")
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    command = [sys.executable, str(ARCH_VIEW_TOOL), database, *views, "--target", target, "--out", str(out_dir)]
+    command = [
+        sys.executable, str(ARCH_VIEW_TOOL), database, *views,
+        "--target", target, "--out", str(out_dir), "--contract", contract,
+    ]  # fmt: skip
     try:
         process = subprocess.run(  # noqa: S603 - fixed program, arguments validated by the prompts
             command,
@@ -63,15 +72,22 @@ def run_arch_view(database: str, views: list[str], target: str, out_dir: Path) -
     except OSError as error:
         raise ArchViewError(f"could not start odoo-arch-view: {error}") from None
 
-    result = ArchViewResult(exit_code=process.returncode, summary=process.stdout or "")
+    result = ArchViewResult(
+        exit_code=process.returncode,
+        views_dir=out_dir / database / "views",
+        scripts_dir=out_dir / database / "scripts",
+        summary=process.stdout or "",
+    )
     _read_summary(result)
-    _read_out_folder(result, out_dir)
+    _read_out_folder(result, result.views_dir)
 
     if not result.summary.strip() and not result.headers:
         raise ArchViewError(
             f"odoo-arch-view printed nothing (exit code {process.returncode}): see its log above "
             "(unknown view ids, target version not reachable, missing worktree or virtualenv?)"
         )
+    if not result.scripts_dir.is_dir():
+        raise ArchViewError(f"odoo-arch-view did not copy the contract's scripts to {result.scripts_dir}")
     return result
 
 

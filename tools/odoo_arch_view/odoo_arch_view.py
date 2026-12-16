@@ -2,8 +2,8 @@
 """Explain why Odoo views would be invalid or disabled when upgrading to the next version. Read-only.
 
 Usage:
-    odoo-arch-view <database> <view id|xmlid> [...] [--out DIR] [--lang LANG] [--processed] [--y VERSION]
-                   [--target VERSION] [--db-parents]
+    odoo-arch-view <database> <view id|xmlid> [...] --contract M-ID [--out DIR] [--lang LANG] [--processed]
+                   [--y VERSION] [--target VERSION] [--db-parents]
 
 Runs fetch_x.py (X arch, computed by Odoo), fetch_y.py (Y arch, simulated from the Y source) then check_fields.py
 (fields, modifiers, domains, buttons, ... of the view, in Y) on the same views.
@@ -35,6 +35,10 @@ its last step with problems (<id>_x17.xml: the database, computed by Odoo; <id>_
 that step, and <id>.txt ([id] xmlid name model type, then a `## X -> Y` section per step with problems). Versions in
 the names: 17.0 -> 17, saas~18.1 -> 181. Views without problems up to the target get no files.
 
+--contract M-ID (required): with --out DIR, the view files go to DIR/<database>/views (not DIR itself) and
+~/Dev/upgrade-specific/scripts/<M-ID> is copied to DIR/<database>/scripts (replacing an earlier copy; empty when the
+contract has no folder), so the folder holds everything needed to fix the views without the database.
+
 Exit code 1 when a view could not be computed on either side.
 """
 
@@ -52,6 +56,7 @@ from fetch_x import collect, own_arch, root_views  # noqa: E402
 from fetch_y import next_version, series, vkey, x_version  # noqa: E402
 
 SUFFIXES = (".xml", "_x.xml", "_y.xml", ".txt", ".diff")
+SCRIPTS = os.path.expanduser("~/Dev/upgrade-specific/scripts")
 
 
 def log(message):
@@ -278,6 +283,20 @@ def gradual(args, views, target):
     return failed
 
 
+def copy_scripts(dest, contract):
+    """DEST = a copy of the contract's upgrade-specific scripts (empty when the contract has none), replacing an
+    earlier copy so that no deleted script lingers."""
+    src = os.path.join(SCRIPTS, contract)
+    if os.path.isdir(dest):
+        shutil.rmtree(dest)
+    if os.path.isdir(src):
+        shutil.copytree(src, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        log(f"{contract}: scripts copied to {dest}")
+    else:
+        os.makedirs(dest)
+        log(f"{contract}: no folder {src}, {dest} left empty")
+
+
 def main():
     parser = argparse.ArgumentParser(prog="odoo-arch-view", description=__doc__.split("\n")[0])
     parser.add_argument("database")
@@ -289,13 +308,22 @@ def main():
     parser.add_argument("--y", help="fetch_y.py: target version (default: the one after the database's)")
     parser.add_argument("--target", help="gradual upgrade up to this version (19, 19.0, saas~18.2), step by step")
     parser.add_argument("--db-parents", action="store_true", help="fetch_y.py: noupdate views keep their X DB arch")
+    parser.add_argument("--contract", required=True,
+                        help="contract number (M-id): with --out, its upgrade-specific scripts are copied to "
+                             "OUT/<database>/scripts")
     args = parser.parse_args()
     if args.target and args.y:
         parser.error("--target and --y are exclusive")
+    if not args.contract.strip() or os.sep in args.contract or args.contract in (".", ".."):
+        parser.error(f"--contract {args.contract!r}: not a contract number")
 
     views = collect(args.database, args.views, quiet=True)
     if not views:
         sys.exit(1)
+    if args.out:  # OUT/<database>/views (the view files) and OUT/<database>/scripts (the contract's scripts)
+        base = os.path.join(args.out, args.database)
+        args.out = os.path.join(base, "views")
+        copy_scripts(os.path.join(base, "scripts"), args.contract)
     if args.target:
         failed = gradual(args, views, normalize(args.target))
     elif args.out:

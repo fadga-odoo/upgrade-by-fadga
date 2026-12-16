@@ -4,8 +4,20 @@ Explain why Odoo views would be invalid or disabled when upgrading a database fr
 (Y), with the computed arch on both sides. Read-only: nothing is written to the database.
 
 ```
-odoo-arch-view <database> <view id|xmlid> [...] [--out DIR] [--lang LANG] [--processed] [--y VERSION] [--db-parents]
-               [--target VERSION]
+odoo-arch-view <database> <view id|xmlid> [...] --contract M-ID [--out DIR] [--lang LANG] [--processed] [--y VERSION]
+               [--db-parents] [--target VERSION]
+```
+
+`--contract M-ID` is required. With `--out DIR`, the files described below go to `DIR/<database>/views`, and
+`~/Dev/upgrade-specific/scripts/<M-ID>` is copied to `DIR/<database>/scripts` (an earlier copy is replaced;
+`__pycache__` skipped; empty when the contract has no folder):
+
+```
+DIR
+└── <database>
+    ├── scripts            # copy of upgrade-specific/scripts/<M-ID>
+    │   └── web_studio/<version>/pre--migrate.py
+    └── views              # <id>.txt, <id>.xml, <id>_x17.xml, <id>_y18.xml, ...
 ```
 
 `odoo_arch_view.py` (linked as `~/.local/bin/odoo-arch-view`) runs `fetch_x.py`, `fetch_y.py` then `check_fields.py`

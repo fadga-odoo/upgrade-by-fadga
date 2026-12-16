@@ -24,21 +24,22 @@ After a notice and `Do you agree? (y/N)` (anything but `y` / `yes` exits), it as
 Path to database dump: <database_name>.dump.sql.gz
 View IDs (separated by space): <view_id_1> <view_id_2> ...
 Target version: <target_version>
-Target directory: <target_directory>
+Contract number: <contract_number>
 ```
 
 | # | Step |
 |---|---|
 | 1 | `odev restore <database_name> <dump>`; the name comes from the file name (`.dump.sql.gz`, also `.sql.gz`, `.dump`, `.zip`, `.sql`). If a local database of that name already exists, you choose: use it as is (kept afterwards), overwrite it, or abort. Then checks the database is an Odoo database older than the target. |
 | 2 | Creates the missing worktrees of every major on the way, updates the worktrees and `~/Dev/upgrade`, `~/Dev/upgrade-util` (`tools/pull_all.sh`), checks the odev virtualenvs odoo-arch-view needs. |
-| 3 | `odoo-arch-view <database> <ids> --target <target> --out <temporary folder>` (the plugin's copy in `tools/odoo_arch_view`); its gradual-upgrade summary is printed. |
+| 3 | `odoo-arch-view <database> <ids> --target <target> --out <temporary folder> --contract <contract>` (the plugin's copy in `tools/odoo_arch_view`): the view files go to `<temporary folder>/<database>/views`, and `~/Dev/upgrade-specific/scripts/<contract>` is copied to `<temporary folder>/<database>/scripts` (empty when the contract has no folder yet); its gradual-upgrade summary is printed. |
 | 4 | `odev delete <database>`, always, even when a step before failed or was interrupted (not when you chose to use an existing database). |
-| 5 | No view with problems: stops, no agent. Otherwise the agent runs headless with the `fix-arch-view` skill: the out folder, the plugin, the upgrade repositories, upgrade-specific and the worktrees read-only; the target directory read-write (its working directory). No database in the sandbox. |
-| 6 | The report: the plugin's steps, the files created or modified in the target directory (compared before and after the agent), then the agent's analysis per view. |
+| 5 | No view with problems: stops, no agent. Otherwise the agent runs headless with the `fix-arch-view` skill: `views/`, the plugin, the upgrade repositories, the worktrees and `upgrade-specific/scripts/M8888-yyyy` read-only; `scripts/` (the copy of the contract) read-write, its working directory. upgrade-specific itself is not in the sandbox. No database in the sandbox. |
+| 6 | The files the agent created, modified or deleted in `scripts/` are copied to (or removed from) `~/Dev/upgrade-specific/scripts/<contract>`, created if needed. A file changed there during the run (by you, or by a git pull) is not overwritten: the step fails and lists it. The agent's version of every new or modified file is also kept in the run folder (`scripts/<contract>/`). If the agent fails, nothing is copied: its files are only in the run folder. |
+| 7 | The report: the plugin's steps (with the files copied), then the agent's analysis per view. |
 
-The target directory may be the contract folder (`scripts/<M-id>`, the scripts go in its `web_studio/<version>/`) or
-its `web_studio` folder. If it does not exist, you are asked whether to create it. If its path contains the shared
-`M8888-yyyy` folder, one more question follows:
+The contract number is the folder name under `~/Dev/upgrade-specific/scripts` (`M23020670109691`). If the contract
+has no folder yet, you are asked whether to continue (the fixes create it). For the shared `M8888-yyyy` contract, one
+more question follows:
 
 ```
 Contract number M8888-yyyy detected, please input your database UUID: <database_uuid>
@@ -58,7 +59,7 @@ Source of logs: <URL or path to a file>
 | 1 | GET the URL (never printed: it carries a token) or read the file (`.gz` too); an HTML page instead of logs (expired link) is an error. The logs are cached in the run's temporary folder. |
 | 2 | Parse them (`utils/log_parser.py`: steps, disabled views, CRITICAL entries, failing tests) and write `digest.md` (`utils/log_digest.py`): the stages with their line numbers, the platform verdict, the ERROR/CRITICAL counts, the tracebacks with their line ranges, the tail. That is what the check-odoo-by-logs method greps first, computed here so the agent does not spend tokens on it. Not an upgrade log: error. Nothing to analyse: stops, no agent. |
 | 3 | Worktrees of the request's majors created / updated, repositories updated. |
-| 4 | The agent runs headless with the `check-odoo-by-logs` skill: the logs read-only, the digest in its prompt, its own empty PostgreSQL cluster to create test databases, a `fix/` folder of the run for the proposed scripts. |
+| 4 | The agent runs headless with the `check-odoo-by-logs` skill: the logs read-only, the digest in its prompt, its own empty PostgreSQL cluster to create test databases, a `fix/` folder of the run for the proposed scripts. Of upgrade-specific it only sees `scripts/M8888-yyyy`, read-only, for earlier fixes of the same error. |
 | 5 | The report: per error the verdict, the cause (`file:line`, commit), what was reproduced, the proposed script, the read-only SQL queries to run on the customer database with their expected output. |
 
 ## Runs, reports, errors
@@ -74,7 +75,8 @@ Source of logs: <URL or path to a file>
 ## Requirements
 
 - odev with `odev-plugin-ai` (sandbox, `claude` or another AI CLI).
-- `~/Dev/upgrade`, `~/Dev/upgrade-util` (git clones) and `~/Dev/upgrade-specific`.
+- `~/Dev/upgrade`, `~/Dev/upgrade-util` (git clones) and `~/Dev/upgrade-specific` (read and written by the plugin
+  only, on the host: never mounted in the sandbox, except `scripts/M8888-yyyy` read-only).
 - The odev worktrees and virtualenvs of the versions on the way (`~/odev/worktrees/<v>`, `~/odev/virtualenvs/<v>`).
 
 ## Install

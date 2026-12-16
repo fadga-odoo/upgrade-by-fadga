@@ -13,14 +13,15 @@ from odev.common.console import INQUIRER_MARK, inquirer_style
 
 from odev.plugins.upgrade_by_fadga.utils.dump import DumpError, database_name_from_dump
 from odev.plugins.upgrade_by_fadga.utils.log_loader import is_url
+from odev.plugins.upgrade_by_fadga.utils.paths import SHARED_CONTRACT
 from odev.plugins.upgrade_by_fadga.utils.versions import VersionError, normalize_version
 
 
 YES = {"y", "yes"}
 VIEW_REF = re.compile(r"^(\d+|[A-Za-z0-9_]+\.[A-Za-z0-9_.\-]+)$")
 """A view id (1234) or an xmlid (module.name), what odoo-arch-view accepts."""
-SHARED_CONTRACT = "M8888-yyyy"
-"""The shared upgrade-specific folder: one script for many databases, each fix dispatched by database uuid."""
+CONTRACT = re.compile(r"^M[A-Za-z0-9][A-Za-z0-9_-]*$")
+"""A contract number: an upgrade-specific folder name (M23020670109691, M8888-yyyy)."""
 DB_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -125,21 +126,17 @@ def target_version() -> str:
     return normalize_version(_ask("text", "Target version:", validate=_validator(check)))
 
 
-def target_directory() -> Path:
-    """Ask for the folder the fixes are written in; it may not exist yet if its parent does."""
+def contract_number() -> str:
+    """Ask for the contract number (the upgrade-specific folder name under scripts/); return it as typed."""
 
     def check(text: str) -> str | None:
         if not text.strip():
-            return "A path is required"
-        path = Path(text.strip()).expanduser()
-        if path.exists() and not path.is_dir():
-            return "Not a directory"
-        if not path.exists() and not path.parent.is_dir():
-            return f"Neither the folder nor its parent {path.parent} exists"
+            return "A contract number is required"
+        if not CONTRACT.match(text.strip()):
+            return "Not a contract number (e.g. M23020670109691 or M8888-yyyy)"
         return None
 
-    text = _ask("filepath", "Target directory:", only_directories=True, validate=_validator(check))
-    return Path(text.strip()).expanduser().resolve()
+    return _ask("text", "Contract number:", validate=_validator(check)).strip()
 
 
 def database_uuid() -> str:

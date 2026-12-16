@@ -6,8 +6,9 @@ between versions, so knowledge from memory is only a lead to verify.
 
 ## Read-only rules
 
-- Never edit anything under `~/odev/worktrees/`, `~/odoo/repositories/odoo/`, `~/Dev/upgrade/`, `~/Dev/upgrade-util/`
-  or `~/Dev/upgrade-specific/`.
+- Never edit anything under `~/odev/worktrees/`, `~/odoo/repositories/odoo/`, `~/Dev/upgrade/` or
+  `~/Dev/upgrade-util/`.
+- upgrade-specific (customers' code) is not in the sandbox: never look for it. Its only part you may read is the shared contract `scripts/M8888-yyyy` (read-only, the task gives its path).
 - Git: only read commands (`log`, `show`, `diff`, `grep`, `blame`, `ls-tree`, `cat-file`, `rev-parse`, `merge-base`,
   `status`). Never `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `commit`, `merge`, `rebase`,
   `cherry-pick`, `pull`, `fetch`, `worktree`, or create/move/delete branches and tags. All versions share one `.git`
@@ -91,10 +92,11 @@ the scripts for every version:
   `odoo/` or `addons/` → the worktree of the version that was *running* (the target version).
 - They are as fresh as the plugin's update made them. If the failing upgrade ran on the upgrade platform at another date, the
   script that failed may since have been fixed or changed: check `git log` on the file and say so.
-- **`~/Dev/upgrade-specific`** (private odoo/upgrade-specific): database-specific fixes,
+- **upgrade-specific** (private odoo/upgrade-specific): database-specific fixes,
   `scripts/<contract>/<module>/<version>/{init,pre,post,end}-*.py`, bundled with the generic scripts at upgrade time.
-  Read-only for this skill. Search it for earlier fixes of the same error
-  (`grep -rl` on the failing xmlid, table or message) before writing a new one.
+  It is customers' code and is not in the sandbox, except the shared contract `scripts/M8888-yyyy` (read-only): search
+  that one for earlier fixes of the same error (`grep -rl` on the failing xmlid, table or message) before writing a
+  new one.
 - Ignore `~/Dev/odoo/` (a stale 2025 checkout); use the worktrees.
 
 Module-level overview between two versions (added, removed and renamed modules, churn, `depends` changes):
@@ -146,7 +148,7 @@ the traceback. The customer data is never visible: the log, the code and your re
    inference on the customer database.
 4. **Check what changed between A and B** for the objects involved (workflow above): a field or model renamed or
    removed, a module merged, a new constraint. Note whether the upgrade repo already handles it in another script or a
-   newer commit, and search `~/Dev/upgrade-specific` for earlier fixes.
+   newer commit, and search the shared contract `scripts/M8888-yyyy` for earlier fixes.
 5. **Answer** in the format of SKILL.md step 5, with the fix written as below. Say which parts are verified (code,
    reproduction) and which are inferred (the customer data).
 
@@ -176,11 +178,11 @@ failure: check it against the reproduced data and the failing code path. Then st
   they explain something non-obvious.
 
 Where the script goes, and the file name:
-- **Database-specific fix (the usual case for customer data):** the `upgrade-specific` repo,
-  `~/Dev/upgrade-specific/scripts/<contract>/<module>/<version>/`. Use `--` or `-~` in the file name: `pre--fix.py`
-  runs before all the generic scripts of that `module/version/stage`, and `post-~fix.py` runs after them. A file
-  with the same name as a generic script overrides it, so never reuse a generic name.
-  `~/Dev/upgrade-specific/README.md` has the rules, and `local_util.py` has reusable helpers.
+- **Database-specific fix (the usual case for customer data):** the `upgrade-specific` repo, path
+  `scripts/<contract>/<module>/<version>/` (written in the fix folder here, the developer copies it). Use `--` or
+  `-~` in the file name: `pre--fix.py` runs before all the generic scripts of that `module/version/stage`, and
+  `post-~fix.py` runs after them. A file with the same name as a generic script overrides it, so never reuse a
+  generic name. Use upgrade-util helpers (`odoo.upgrade.util`) only: upgrade-specific's own helpers are not here.
 - **The customer's own custom module:** `<custom_module>/migrations/<B version>/pre-<name>.py` (single dash).
 - **Plain SQL on the source database before upgrading:** the same single statement, if the user prefers that.
 

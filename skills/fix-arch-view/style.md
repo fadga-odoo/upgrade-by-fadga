@@ -31,8 +31,8 @@ files differ, `SKILL.md` wins.
 
 ## Code-typing style (follow exactly)
 
-Derived from fadga's scripts in `~/Dev/upgrade-specific` (`git log --author=fadga`). When in doubt, read a
-recent `scripts/*/web_studio/*/pre--migrate.py` from that log and copy its idiom. See `examples.md` for full files.
+fadga's style. This file is the whole reference: do not look for other scripts to copy (upgrade-specific is
+customers' code and is not in the sandbox).
 
 - Imports: `from odoo.upgrade import util` (plus `from pathlib import Path` / `from lxml import etree` only when used),
   stdlib first, then third-party, then odoo, separated by a blank line.

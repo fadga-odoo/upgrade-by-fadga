@@ -12,7 +12,7 @@ from odev.plugins.upgrade_by_fadga.utils import prompts
 from odev.plugins.upgrade_by_fadga.utils.log_digest import digest
 from odev.plugins.upgrade_by_fadga.utils.log_loader import LoadError, is_url, load
 from odev.plugins.upgrade_by_fadga.utils.log_parser import LogFormatError, check_format, format_summary, has_work, parse
-from odev.plugins.upgrade_by_fadga.utils.paths import PLUGIN_DIR, SKILLS, UPGRADE, UPGRADE_SPECIFIC, UPGRADE_UTIL
+from odev.plugins.upgrade_by_fadga.utils.paths import PLUGIN_DIR, SHARED_SCRIPTS, SKILLS, UPGRADE, UPGRADE_UTIL
 from odev.plugins.upgrade_by_fadga.utils.sources import missing_repositories, update_repositories
 from odev.plugins.upgrade_by_fadga.utils.versions import major
 
@@ -123,7 +123,8 @@ class CheckErrorsFlow(Flow):
                 self._prompt(logs_dir, fix_dir),
                 workdir=self.run_dir,
                 rw_dirs=[self.run_dir],
-                ro_dirs=[logs_dir, PLUGIN_DIR, UPGRADE, UPGRADE_UTIL, UPGRADE_SPECIFIC],
+                # Not upgrade-specific (customer code): only the shared contract, read-only, as a reference.
+                ro_dirs=[logs_dir, PLUGIN_DIR, UPGRADE, UPGRADE_UTIL, SHARED_SCRIPTS],
             )
             scripts = sorted(str(path.relative_to(fix_dir)) for path in fix_dir.rglob("*.py"))
             step.detail = f"proposed scripts in {fix_dir}: {', '.join(scripts)}" if scripts else "no script proposed"
@@ -151,7 +152,10 @@ customer database.
   reproduce, test the fix, and delete every one of them before you write the report (`odev delete -f <db>`).
 - Fix folder (read-write): `{fix_dir}`. Save every proposed script there, one sub-folder per hypothesis
   (`H<n>-<name>/`), in the upgrade-specific layout `<module>/<version>/<file>.py`, and give its upgrade-specific path as
-  `scripts/<contract>/<module>/<version>/<file>`. Never write in `{UPGRADE_SPECIFIC}` (read-only, precedents only).
+  `scripts/<contract>/<module>/<version>/<file>`.
+- upgrade-specific is not in this sandbox, and you must not look for it: it holds customers' code. The only scripts
+  of it you may read are those of the shared contract, `{SHARED_SCRIPTS}` (read-only), as a reference for the idiom
+  and for earlier fixes of the same error; never copy their database-specific content (xmlids, ids, uuids).
 - There is no discussion step: the developer runs your read-only SQL queries on the customer database after the run.
 
 ## Report
