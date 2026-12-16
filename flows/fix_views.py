@@ -17,6 +17,7 @@ from odev.plugins.upgrade_by_fadga.utils.paths import (
     SHARED_CONTRACT,
     SHARED_SCRIPTS,
     SKILLS,
+    STUDIO_MODULE,
     UPGRADE,
     UPGRADE_SPECIFIC_SCRIPTS,
     UPGRADE_UTIL,
@@ -36,6 +37,11 @@ the contract, write both in a temporary folder, then delete the restored databas
 start an AI sandbox, load the necessary skill to fix the disabled views in that copy (the AI never sees your \
 upgrade-specific directory), and copy the new and modified scripts back into your contract folder."""
 
+OTHER_MODULES_NOTICE = """\
+The contract {contract} has other modules than {module} which probably contain customer sensitive data. Please \
+confirm whether you want to proceed with those modules. If yes, all folders will be passed into the sandbox. \
+Otherwise, this plugin will only pass the {module} folder."""
+
 
 class FixViewsFlow(Flow):
     title = "Fix disabled views"
@@ -50,6 +56,8 @@ class FixViewsFlow(Flow):
         self.contract = ""
         self.contract_dir: Path | None = None
         """`upgrade-specific/scripts/<contract>` on the host: only the plugin reads and writes it, never the agent."""
+        self.withheld: list[str] = []
+        """Modules of the contract the developer chose to keep out of the sandbox (all but web_studio)."""
         self.db_uuid = ""
         """Set when the target is the shared M8888-yyyy folder: the fixes go in a ``fix_<uuid8>`` function."""
         self.restore = True
@@ -58,11 +66,15 @@ class FixViewsFlow(Flow):
 
     # --- questions ------------------------------------------------------------
 
-    def ask(self) -> bool:
+    def _notice(self, text: str) -> None:
+        """Print a text to read before the next question, between two full-width lines."""
         self.console.print()
         self.console.rule(characters="=")
-        self.console.print(Text(NOTICE))
+        self.console.print(Text(text))
         self.console.rule(characters="=")
+
+    def ask(self) -> bool:
+        self._notice(NOTICE)
         if not prompts.agree():
             return False
 
@@ -83,6 +95,12 @@ class FixViewsFlow(Flow):
                 [("yes", "Continue: the fixes will create it"), ("no", "Abort")],
             ) != "yes":
                 return False
+        elif self.contract != SHARED_CONTRACT:
+            others = other_modules(self.contract_dir)
+            if others:
+                self._notice(OTHER_MODULES_NOTICE.format(contract=self.contract, module=STUDIO_MODULE))
+                if not prompts.agree("Do you want to proceed with those modules? (y/N)"):
+                    self.withheld = others
 
         if LocalDatabase(self.database).exists:
             choice = prompts.select(
@@ -102,6 +120,8 @@ class FixViewsFlow(Flow):
         self.run_log.add_input("View IDs", " ".join(self.views))
         self.run_log.add_input("Target version", self.target)
         self.run_log.add_input("Contract number", f"{self.contract} ({self.contract_dir})")
+        if self.withheld:
+            self.run_log.add_input("Modules passed to the AI", f"{STUDIO_MODULE} only")
         if self.db_uuid:
             self.run_log.add_input("Database UUID", self.db_uuid)
         return True
@@ -197,6 +217,13 @@ function `def {fn}(cr, version):` placed before `migrate()`, and dispatch it fro
                 result = run_arch_view(self.database, self.views, self.target, self.contract, out_dir)
             except ArchViewError as error:
                 raise FlowError(str(error)) from None
+
+            if self.withheld:
+                # Before any snapshot of scripts/: a folder removed later would look like a deletion to copy back.
+                keep_only_module(result.scripts_dir, STUDIO_MODULE)
+                message = f"Kept out of the sandbox: {', '.join(self.withheld)}"
+                logger.info(message)
+                self.run_log.note(f"{message}. View fixes in those modules, if any, were unknown to the agent.")
 
             block = gradual_block(result.summary)
             self.console.print(Text(block or result.summary.strip()))
@@ -294,7 +321,9 @@ function `def {fn}(cr, version):` placed before `migrate()`, and dispatch it fro
             self.run_log.note(f"The agent's version of the new and modified files is also kept in {kept}.")
             if conflicts:
                 message = (
-                    f"changed in upgrade-specific during the run, not overwritten: {', '.join(conflicts)}; "
+                    "changed in upgrade-specific during the run"
+                    f"{' (or kept out of the sandbox)' if self.withheld else ''}, "
+                    f"not overwritten: {', '.join(conflicts)}; "
                     f"the agent's version is in {kept}"
                 )
                 logger.warning(message)
@@ -323,6 +352,15 @@ function `def {fn}(cr, version):` placed before `migrate()`, and dispatch it fro
 - The only other scripts you may read: `{SHARED_SCRIPTS}` (read-only), the shared contract, as a reference for the
   idiom. They fix other databases: never copy their database-specific content (xmlids, view ids, uuids)."""
         )
+        withheld = (
+            f"""
+- The contract also has scripts in modules other than `{STUDIO_MODULE}`. The developer kept them out of this sandbox, so
+  `scripts/` is **not the whole contract**: do not look for them, and say in the report that your checks ran without
+  them. If a fix must run in another module, give its file a specific name (`pre--<what it fixes>.py`, never
+  `pre--migrate.py`): a file of the same name in the real contract folder would not be overwritten."""
+            if self.withheld
+            else ""
+        )
         return f"""\
 You fix the Odoo views an upgrade disables, end to end, without any human in the loop and without any database.
 
@@ -342,7 +380,7 @@ You fix the Odoo views an upgrade disables, end to end, without any human in the
     skill says a fix must run in another module). Extend an existing script of a version not yet run on this
     database; never edit a script of a version the database already went through ({self.source} or earlier).
     After you exit, the plugin copies the files you created or modified (and removes the files you deleted) into
-    the real contract folder; nothing else is copied.{self._dispatch_rule()}
+    the real contract folder; nothing else is copied.{self._dispatch_rule()}{withheld}
 - upgrade-specific itself is not in this sandbox, and you must not look for it: it holds other customers' code.{reference}
 - Apply the method of the fix-arch-view skill: read `{skill / "SKILL.md"}` in full, then `{skill / "style.md"}`;
   follow it from step 0 to step 6, using its helpers in `{skill}`. Every view ends fixed (active) or removed with
@@ -365,3 +403,23 @@ what the fix does, what stays as today, what is lost by design, what was simulat
 {result.summary.strip()}
 ```
 """
+
+
+def other_modules(contract_dir: Path) -> list[str]:
+    """The module folders of a contract other than web_studio."""
+    return sorted(
+        path.name
+        for path in contract_dir.iterdir()
+        if path.is_dir() and path.name not in (STUDIO_MODULE, "__pycache__") and not path.name.startswith(".")
+    )
+
+
+def keep_only_module(scripts_dir: Path, module: str) -> None:
+    """Remove everything but ``module`` from the copy of a contract; an error here stops the run before the agent."""
+    for path in scripts_dir.iterdir():
+        if path.name == module:
+            continue
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()

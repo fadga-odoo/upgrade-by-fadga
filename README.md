@@ -31,14 +31,28 @@ Contract number: <contract_number>
 |---|---|
 | 1 | `odev restore <database_name> <dump>`; the name comes from the file name (`.dump.sql.gz`, also `.sql.gz`, `.dump`, `.zip`, `.sql`). If a local database of that name already exists, you choose: use it as is (kept afterwards), overwrite it, or abort. Then checks the database is an Odoo database older than the target. |
 | 2 | Creates the missing worktrees of every major on the way, updates the worktrees and `~/Dev/upgrade`, `~/Dev/upgrade-util` (`tools/pull_all.sh`), checks the odev virtualenvs odoo-arch-view needs. |
-| 3 | `odoo-arch-view <database> <ids> --target <target> --out <temporary folder> --contract <contract>` (the plugin's copy in `tools/odoo_arch_view`): the view files go to `<temporary folder>/<database>/views`, and `~/Dev/upgrade-specific/scripts/<contract>` is copied to `<temporary folder>/<database>/scripts` (empty when the contract has no folder yet); its gradual-upgrade summary is printed. |
+| 3 | `odoo-arch-view <database> <ids> --target <target> --out <temporary folder> --contract <contract>` (the plugin's copy in `tools/odoo_arch_view`): the view files go to `<temporary folder>/<database>/views`, and `~/Dev/upgrade-specific/scripts/<contract>` is copied to `<temporary folder>/<database>/scripts` (empty when the contract has no folder yet; only `web_studio` is kept there when you chose not to pass the other modules); its gradual-upgrade summary is printed. |
 | 4 | `odev delete <database>`, always, even when a step before failed or was interrupted (not when you chose to use an existing database). |
 | 5 | No view with problems: stops, no agent. Otherwise the agent runs headless with the `fix-arch-view` skill: `views/`, the plugin, the upgrade repositories, the worktrees and `upgrade-specific/scripts/M8888-yyyy` read-only; `scripts/` (the copy of the contract) read-write, its working directory. upgrade-specific itself is not in the sandbox. No database in the sandbox. |
 | 6 | The files the agent created, modified or deleted in `scripts/` are copied to (or removed from) `~/Dev/upgrade-specific/scripts/<contract>`, created if needed. A file changed there during the run (by you, or by a git pull) is not overwritten: the step fails and lists it. The agent's version of every new or modified file is also kept in the run folder (`scripts/<contract>/`). If the agent fails, nothing is copied: its files are only in the run folder. |
 | 7 | The report: the plugin's steps (with the files copied), then the agent's analysis per view. |
 
-The contract number is the folder name under `~/Dev/upgrade-specific/scripts` (`M23020670109691`). If the contract
-has no folder yet, you are asked whether to continue (the fixes create it). For the shared `M8888-yyyy` contract, one
+The contract number is the folder name under `~/Dev/upgrade-specific/scripts`. If the contract
+has no folder yet, you are asked whether to continue (the fixes create it). If it has modules other than `web_studio`,
+you are asked whether the agent may see them:
+
+```
+====================================================================================================================
+The contract <contract_number> has other modules than web_studio which probably contain customer sensitive data. Please
+confirm whether you want to proceed with those modules. If yes, all folders will be passed into the sandbox.
+Otherwise, this plugin will only pass the web_studio folder.
+====================================================================================================================
+[?] Do you want to proceed with those modules? (y/N)
+```
+
+Anything but `y` / `yes` (Enter included) means no. The agent is then told that it does not see the whole contract: a
+view fix that already exists in another module (`base/`, ...) is unknown to it, so check for duplicates. The
+existing files of the other modules stay as they are in upgrade-specific. Not asked for `M8888-yyyy`. For the shared `M8888-yyyy` contract, one
 more question follows:
 
 ```

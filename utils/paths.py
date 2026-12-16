@@ -30,5 +30,8 @@ SHARED_CONTRACT = "M8888-yyyy"
 SHARED_SCRIPTS = UPGRADE_SPECIFIC_SCRIPTS / SHARED_CONTRACT
 """The only part of upgrade-specific the agent may read (read-only), as a reference."""
 
+STUDIO_MODULE = "web_studio"
+"""The module folder of a contract where the fixes of Studio views go."""
+
 RUNS_DIRNAME = "upgrade-by-fadga"
 """Folder name of the plugin under odev's home: `tmp/<name>` for temporary files, `<name>/runs` for reports."""
